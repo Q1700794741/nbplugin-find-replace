@@ -15,7 +15,7 @@ import {pluginText} from "@notnotype/nb-plugin-sdk/text";
 /** 插件身份：id 是 publisher.name，版本号必须与 package.json 的 version 一致。 */
 export const plugin = definePlugin({
     id: "nb.find-replace",
-    version: "0.3.0",
+    version: "0.5.13",
     locations: ["project", "browser"],
 });
 
@@ -117,19 +117,24 @@ export const SearchInput = QuerySchema;
  * - scope=all：按「查找」全文替换。
  * - scope=span：替换用户在面板里用鼠标划出来的一段，要给出 address/start/end 与 text；
  *   text 必须与正文里那一段逐字相同，否则报 stale-match。替换串按字面量用，不展开 $1。
+ * - scope=edit：面板里的整章编辑面写回一处改动，给出 address/start/before 与 replacement。
+ *   before 是磁盘上 [start, start+before.length) 那一段，必须逐字相同；replacement 是改后的字。
+ *   before 为空就是纯插入（start 处插入），replacement 为空就是纯删除——span 通道做不到这两种，
+ *   所以编辑面必须走这一条。替换串按字面量用。
  */
 export const ReplaceInput = Type.Object(
     {
         term: Type.String({maxLength: 200}),
-        replacement: Type.String({maxLength: 500}),
+        replacement: Type.String({maxLength: 5000}),
         caseSensitive: Type.Boolean(),
         wholeWord: Type.Boolean(),
         regex: Type.Boolean(),
-        scope: Type.Union([Type.Literal("one"), Type.Literal("all"), Type.Literal("span")]),
+        scope: Type.Union([Type.Literal("one"), Type.Literal("all"), Type.Literal("span"), Type.Literal("edit")]),
         address: Type.Optional(Type.String({maxLength: 500})),
         start: Type.Optional(Type.Integer({minimum: 0})),
         end: Type.Optional(Type.Integer({minimum: 0})),
         text: Type.Optional(Type.String({maxLength: 5000})),
+        before: Type.Optional(Type.String({maxLength: 400000})),
     },
     {additionalProperties: false},
 );

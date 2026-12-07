@@ -16,7 +16,7 @@ NeuroBook v2 插件。在左侧边栏开一个面板：
 - **查找**：列出每一处命中 —— 所在章节、第几行第几列、前后文，命中的词高亮。
 - **跳转**：上一处 / 下一处逐处走，或者直接点列表里的一条；那一章的正文就地展开并滚到那一处。
 - **替换**：改当前这一处，或者全书一次改完（要二次确认）。
-- **不查词也能改**：在正文里点一下带底色的词、或者用鼠标拖出一段，直接敲键盘就改。
+- **不查词也能改**：面板里的正文整体就是一个可以改的文本框。选中一段直接打字就是替换它，每敲一个字立刻写进文件；改错了点「撤回」，删掉的词也能撤回来。
 
 ### 安装
 
@@ -37,26 +37,33 @@ NeuroBook v2 插件。在左侧边栏开一个面板：
 5. 「替换为」里填新词（留空就是把命中的词删掉），然后：
    - 「替换这一处」只改当前这一处；
    - 「全部替换」改全书，要再点一次「确认全部替换」才动手。
-6. 替换完成后**正文就地刷新**，改过的那一段用绿色标出来，面板不弹回列表；清单也重新查找一次，行号立刻是新的。
+6. 替换完成后**正文就地刷新**，面板不弹回列表；清单也重新查找一次，行号立刻是新的。
 7. 命中列表自己可滚；标题右边有个「↑」箭头，点一下回到列表顶部。
 
 ### 不先查词也能改
 
-面板里显示章节正文后，有两种改法：
+面板里显示章节正文后，那个框**整章都可以直接改**，和 Word 里一样：
 
-- **点一下带底色的词**：它就成了待改目标，焦点自动落到正文下方的输入框，直接敲字、回车提交。
-- **用鼠标拖出一段文字**：同一套流程。鼠标拖到面板外面才松手也算数。
+- **点一下再打字**：光标落在你点的地方，接着写。
+- **拖出一段再打字**：和 Word 里选中再打字一样，敲下的第一个字直接把你拖的那段顶掉 —— 不是追加在后面。
+- **点命中列表里的某一条**：那一处会被选中并滚到**编辑面的正中间**，不用自己再拨滚轮找，直接敲字就是替换它。
+  位置由测量层先量一遍，再由编辑面自己量一遍为准（0.5.12 起）：测量层和编辑面一样是个 textarea，宽度按编辑面的可见宽度现设，把「正文前 N 个字」塞进去量它排出来多高；然后在系统缩放下测量层会量得偏小（行顶偏低，选中行就落在编辑框下半部分），所以量完会把光标前的正文临时放进编辑面自身再读一次高度，以编辑面的读数为准。0.5.5~0.5.7 曾改成读浏览器自己 reveal 之后的滚动量当尺子，那把尺子受壳影响、要靠 blur/focus 触发，本身还会多带一次浏览器自己的滚动，两把尺子来回抢就越抢越偏。
+  **点得再多也不会越偏**（0.5.8 起）：每次定位领一个令牌，上一次定位还没跑完的那几帧复查一看到令牌过期就立刻收手，不会再把滚动条压回旧位置。之前点列表点得快时两个循环各压各的，旧循环晚到一步就把新算好的位置顶掉，累积成「点得越多越偏下」。
+  定下位置之后还会连着复查几帧——浏览器设完选区会自己再滚一次，不压回去的话那一处就会落到可见范围最下方；你自己拨滚轮时它立刻让路。编辑面的滚动条槽位固定常驻，避免内容一不溢出滚动条就消失、文字区宽度凭空多出十几像素。
+  面板放在侧边栏时宽度会被拖动，宽度一变正文就重新折行、那一处会整体挪走，所以面板尺寸一变会自动按记住的那一处重新居中（0.5.6 起）。你自己点进编辑面、拨滚轮或打字之后，它就不再替你摆位置。
+  正文被你直接改过之后，点列表会先重查一遍清单；定位也不只信偏移 —— 按「那一段字」在全文里找离原位置最近的一处，
+  找不到就停在原处，不会跳到不相干的地方。
 
-蓝色高亮 = 待改的目标；绿色高亮 = 刚改完的地方，一眼能看出改成什么样了。
+每敲一个字都立刻写进文件，不用再点任何提交按钮。
 
-- 敲了字就用敲的；一个都没敲，才退回「替换为」框里的字；两边都空就是删掉这一段。
-- 回车提交，Esc 取消选中。
-- 仍然可以不用这个输入框：选中后去填「替换为」再点「替换选中的这段」，效果一样。
-- 选中替换不看「查找内容」，也不做正则：替换串按字面量写入（`$1` 就是字面的 `$1`）。
-- 选中的两端空白与换行会自动收掉，只改真正选中的字。
-- 正文在期间被别人改过、那一段已经不是原来那段时，面板会报「正文在这期间被改过了」并且不写文件。
-- 在正文里只是**点一下**不会清掉已经记下的选中；要重来就按 Esc 或点「取消选中」。
-- 一章超过 40 万字符时只显示前 40 万字符，截断部分不能选中替换。
+- **打字即生效**：每次输入都写文件。写是串行的，连着敲一串字不会因为上一笔还没落盘而报过期。
+- **中文输入法**：组字期间不写文件，上屏之后才写。
+- **撤回**：点「撤回」回到敲字之前。同一处连着敲的字并成一条，一次撤回回到动笔前；
+  把选中的词整块删掉也能撤回来。撤回只管本次面板里做的改动，栈存在这次面板会话里，关掉面板就没了。
+- **写不进去时**（正文在期间被别人改过）：面板会报出来并且**不写文件**，
+  屏幕上不会留着没落盘的字 —— 正文会重新读一遍。
+- 直接在正文里改不看「查找内容」，也不做正则：写进去的就是字面量（`$1` 就是字面的 `$1`）。
+- 一章超过 40 万字符时只显示前 40 万字符，这个框是只读的，不能直接改。
 
 ### 三个开关
 
@@ -107,14 +114,14 @@ NeuroBook v2 插件。在左侧边栏开一个面板：
 | --- | --- |
 | `plugin.ts` | 设置项声明，构建时读它生成清单 |
 | `shared/contracts.ts` | 插件身份、设置项、远程服务合同（search / replace / read） |
-| `shared/search.ts` | 查找与替换的纯函数：编译查询、扫命中算行列、单处替换、全部替换、展开捕获组、按命中切段、选中偏移换算 |
+| `shared/search.ts` | 查找与替换的纯函数：编译查询、扫命中算行列、单处替换、全部替换、展开捕获组、编辑面求改动（diff）、撤回栈合并 |
 | `shared/chapters.ts` | 章节识别用到的纯函数：章名、排序、活页夹清单 |
 | `shared/encoding.ts` | 读正文时的编码识别 |
 | `backend/plugin.ts` | 项目入口：找正文目录、收章节、查找、写回（带基线条件写与分组） |
 | `web/plugin.ts` | 浏览器入口：视图与调用项目入口 |
-| `web/FindView.vue` | 查找替换面板（含章节正文与选中替换） |
+| `web/FindView.vue` | 查找替换面板（含章节正文、整章可编辑与撤回） |
 | `locales/` | 界面文字（zh-CN / en-US） |
-| `scripts/selftest.ts` | 自测（83 项） |
+| `scripts/selftest.ts` | 自测（99 项） |
 | `scripts/verify-dist.mjs` | 校验构建产物是不是能装 |
 | `scripts/release.mjs` | 把 dist 复制成可拖入的安装文件夹并校验 |
 
@@ -146,12 +153,20 @@ has no `engines` and no `l10n.locales`, so importing it fails validation.
 **Use** — type a word, press Find. Every hit is listed with its chapter, line, column and surrounding context.
 Step through with Previous / Next or click any row: that chapter's text expands in place and scrolls to the match.
 Fill in "Replace with" (leave it empty to delete the match) and press *Replace this one* or *Replace all*
-(the latter asks for confirmation). After a replace the text refreshes in place and the changed passage is
-highlighted in green, so you can see the result without being thrown back to the list.
+(the latter asks for confirmation). After a replace the text refreshes in place, so you can see the result
+without being thrown back to the list.
 
-**Edit without searching** — click a highlighted word, or drag the mouse over any passage, then just type:
-the caret goes to the input box under the text, Enter applies, Esc cancels. Blue means "about to change",
-green means "just changed".
+**Edit without searching** — the chapter text in the panel is one editable box, exactly like Word: click and
+type to write there, or drag over a passage and type so the first character replaces it (never appended after
+it). Every keystroke is written to the file immediately; there is no submit step. **Undo** takes you back to
+what it was before you typed — even a deleted word comes back — and Chinese IME input is handled (nothing is
+written while composing). A chapter over 400,000 characters is shown truncated and read-only.
+Clicking a hit after you have edited the text re-runs the search first, and the caret is placed by locating that
+same passage nearest to the old offset — never by trusting a stale offset. The matched passage is scrolled to the
+vertical centre of the editor, so no wheel-scrolling is needed to find it. The position is re-checked for a
+few frames after the selection is set, because the browser runs its own "barely reveal the caret" scroll that
+would otherwise push the passage back down to the bottom edge. The offset is measured with a hidden text box
+of the same kind as the editor, so both wrap text identically and the position is not skewed.
 
 **Options** — Match case, Whole word, Regular expression (with `$1`...`$9`, `$&`, `$$` in the replacement).
 

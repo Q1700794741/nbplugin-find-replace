@@ -1,7 +1,7 @@
 {
   "publisher": "nb",
   "name": "find-replace",
-  "version": "0.3.0",
+  "version": "0.5.13",
   "private": true,
   "type": "module",
   "l10n": {

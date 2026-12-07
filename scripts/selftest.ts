@@ -39,21 +39,26 @@ import {projectPlugin} from "../backend/plugin";
 import {contextRadius, sourceFolder} from "../shared/contracts";
 import {
     MAX_MATCHES,
-    MAX_SEGMENTS,
+    MAX_UNDO,
+    applyDiff,
+    centeredScrollTop,
+    centeringIsCurrent,
+    lineTopFromHeight,
+    scrollDrifted,
+    sizeChanged,
     compileQuery,
+    diffText,
     escapeRegExp,
     expandReplacement,
     findMatches,
-    offsetInNodes,
+    mergeUndo,
     positionOf,
+    relocateSpan,
     replaceAllIn,
     replaceAt,
-    replacementOf,
     scanSpans,
-    segmentText,
-    splitBySelection,
 } from "../shared/search";
-import type {SearchOptions} from "../shared/search";
+import type {SearchOptions, UndoEntry} from "../shared/search";
 import {decodeText} from "../shared/encoding";
 
 let checks = 0;
@@ -889,79 +894,112 @@ function fileText(root: FakeFolder, address: string): string {
     pass("GBK 存的正文也能查（读文件走编码识别）");
 }
 
-// ---------------------------------------------------------------- 面板正文与划选（0.2.0）
+// ---------------------------------------------------------------- 编辑面：diff 与撤回栈（0.5.0）
 
 {
-    assert.equal(MAX_SEGMENTS, 4000);
-    pass("MAX_SEGMENTS：正文最多切成 4000 段");
+    assert.equal(MAX_UNDO, 200);
+    pass("MAX_UNDO：撤回栈最多留 200 条");
 }
 
 {
-    const segments = segmentText("夜路尽头是夜路", [{start: 0, end: 2}, {start: 5, end: 7}]);
-    assert.deepEqual(segments.map((item) => [item.text, item.hit]), [["夜路", 0], ["尽头是", -1], ["夜路", 1]]);
-    assert.equal(segments.map((item) => item.text).join(""), "夜路尽头是夜路");
-    pass("segmentText：命中单独成段，拼回去还是原文");
+    // 没改过就不发写入。
+    assert.equal(diffText("夜路尽头", "夜路尽头"), null);
+    pass("diffText：文本没变就不产生改动");
 }
 
 {
-    // 重叠与越界的命中必须跳过，宁可少高亮也不能把文字拼错。
-    const segments = segmentText("abcdef", [{start: 1, end: 4}, {start: 2, end: 5}, {start: 8, end: 9}, {start: 5, end: 5}]);
-    assert.equal(segments.map((item) => item.text).join(""), "abcdef");
-    assert.deepEqual(segments.map((item) => item.hit), [-1, 0, -1]);
-    pass("segmentText：重叠、越界与零宽的命中被跳过，文字不丢");
+    // 选中一段再敲字：必须是一次替换，before 是被换掉的那段，after 是新敲的字。
+    const change = diffText("他推开门，外面下着雨。", "他推开窗，外面下着雨。");
+    if (change === null) throw new Error("应当有一处改动");
+    assert.equal(change.start, 3);
+    assert.equal(change.before, "门");
+    assert.equal(change.after, "窗");
+    assert.equal(applyDiff("他推开门，外面下着雨。", change.start, change.before, change.after), "他推开窗，外面下着雨。");
+    pass("diffText：替换选区得到唯一一处增删，applyDiff 能把磁盘文本推成草稿");
 }
 
 {
-    assert.equal(segmentText("", []).length, 1);
-    pass("segmentText：空正文也给一段，界面不会渲染成空循环");
+    // 纯插入：before 为空，后端要允许 start===end。
+    const change = diffText("夜路", "夜路漫漫");
+    if (change === null) throw new Error("应当有一处改动");
+    assert.equal(change.before, "");
+    assert.equal(change.after, "漫漫");
+    assert.equal(change.start, 2);
+    pass("diffText：纯插入 before 为空，偏移落在插入点上");
 }
 
 {
-    assert.equal(offsetInNodes([3, 4, 5], 1, 2), 5);
-    assert.equal(offsetInNodes([3, 4, 5], 0, 0), 0);
-    assert.equal(offsetInNodes([3, 4, 5], 3, 0), -1);
-    assert.equal(offsetInNodes([3, 4, 5], 1, 99), 7);
-    pass("offsetInNodes：节点内偏移换算成整体偏移，越界与超长都守住边界");
-}
-
-assert.equal(replacementOf("", "晨光"), "晨光");
-assert.equal(replacementOf("朝霞", "晨光"), "朝霞");
-assert.equal(replacementOf("", ""), "");
-pass("replacementOf：划选后敲的字优先，没敲才退回「替换为」；两者都空就是删除");
-
-{
-    // 划中的那段要自己画出来：原生选区在焦点移进输入框之后就不显示高亮了。
-    const base = segmentText("夜路尽头是夜路", [{start: 0, end: 2}, {start: 5, end: 7}]);
-    const marked = splitBySelection(base, 2, 5);
-    assert.deepEqual(marked.map((item) => [item.text, item.selected]), [["夜路", false], ["尽头是", true], ["夜路", false]]);
-    assert.equal(marked.map((item) => item.text).join(""), "夜路尽头是夜路");
-    pass("splitBySelection：划中的段单独高亮，拼回去还是原文");
+    // 把框选词整个删掉：after 为空，before 是被删的那段——撤回靠它。
+    const change = diffText("夜路尽头是夜路", "夜路尽头是");
+    if (change === null) throw new Error("应当有一处改动");
+    assert.equal(change.before, "夜路");
+    assert.equal(change.after, "");
+    assert.equal(change.start, 5);
+    // 撤回走的是另一条：磁盘上那段已经没了，按纯插入把它写回去。
+    assert.equal(applyDiff("夜路尽头是", change.start, "", change.before), "夜路尽头是夜路");
+    pass("diffText：删掉一整段时 before 留住原文，撤回能把它写回去");
 }
 
 {
-    // 划选落在段中间：段要按划选边界切开，只高亮划中的那一截。
-    const base = segmentText("夜路尽头是夜路", [{start: 0, end: 2}, {start: 5, end: 7}]);
-    const marked = splitBySelection(base, 3, 6);
-    assert.deepEqual(marked.map((item) => [item.text, item.selected]), [["夜路", false], ["尽", false], ["头是", true], ["夜", true], ["路", false]]);
-    assert.equal(marked.map((item) => item.text).join(""), "夜路尽头是夜路");
-    pass("splitBySelection：划选落在段中间时切开，只高亮划中的那一截");
+    // 公共前后缀里不能把一个代理对劈成两半，否则写回的是半个 emoji。
+    const base = "a\uD83D\uDE00b";
+    const draft = "a\uD83D\uDE01b";
+    const change = diffText(base, draft);
+    if (change === null) throw new Error("应当有一处改动");
+    assert.equal(change.start, 1);
+    assert.equal(change.before.length + change.after.length, 4);
+    pass("diffText：偏移不落在代理对中间，改动段是完整的两个字");
 }
 
 {
-    // 划选跨过命中词：命中底色与划选高亮要同时在，不能互相吃掉。
-    const base = segmentText("夜路尽头是夜路", [{start: 0, end: 2}]);
-    const marked = splitBySelection(base, 1, 3);
-    assert.deepEqual(marked.map((item) => [item.text, item.hit, item.selected]), [["夜", 0, false], ["路", 0, true], ["尽", -1, true], ["头是夜路", -1, false]]);
-    pass("splitBySelection：划选跨过命中词时，两层高亮并存");
+    // 连续在同一处敲字并成一条，撤回一次就回到最初。
+    const base: UndoEntry[] = [];
+    let stack = mergeUndo(base, {address: "a", start: 2, before: "门", after: "窗"});
+    stack = mergeUndo(stack, {address: "a", start: 2, before: "窗", after: "窗户"});
+    assert.equal(stack.length, 1);
+    const last = stack[0];
+    if (last === undefined) throw new Error("栈里应当有一条");
+    assert.equal(last.before, "门");
+    assert.equal(last.after, "窗户");
+    pass("mergeUndo：同一处连着敲的字并成一条，撤回一次回到最初");
 }
 
 {
-    // 没划选 / 越界 / 空段：原样返回，只是全都不带高亮。
-    const base = segmentText("abcdef", [{start: 0, end: 2}]);
-    assert.deepEqual(splitBySelection(base, -1, -1).map((item) => item.selected), [false, false]);
-    assert.deepEqual(splitBySelection(base, 3, 3).map((item) => item.selected), [false, false]);
-    assert.deepEqual(splitBySelection(base, 0, 99).map((item) => item.selected), [true, true]);
-    pass("splitBySelection：没划选与空段不标高亮，越界按全文处理");
+    // 接着后面敲的字也并进上一条：撤回一次能一起退回去。
+    let stack = mergeUndo([], {address: "a", start: 2, before: "门", after: "窗"});
+    stack = mergeUndo(stack, {address: "a", start: 3, before: "", after: "外"});
+    assert.equal(stack.length, 1);
+    const last = stack[0];
+    if (last === undefined) throw new Error("栈里应当有一条");
+    assert.equal(last.before, "门");
+    assert.equal(last.after, "窗外");
+    pass("mergeUndo：紧跟在后面的插入并进上一条");
+}
+
+{
+    // 删掉的正好是上一条改后的结尾：上一条要缩短到剩下的那截，撤回才不会多退一截。
+    let stack = mergeUndo([], {address: "a", start: 2, before: "门", after: "窗户"});
+    stack = mergeUndo(stack, {address: "a", start: 3, before: "户", after: ""});
+    assert.equal(stack.length, 1);
+    const last = stack[0];
+    if (last === undefined) throw new Error("栈里应当有一条");
+    assert.equal(last.before, "门");
+    assert.equal(last.after, "窗");
+    pass("mergeUndo：删掉上一条改后的结尾，上一条缩短到剩下的那截");
+}
+
+{
+    // 不同章、不同位置不合并；超过上限时丢最旧的。
+    let stack = mergeUndo([], {address: "a", start: 2, before: "门", after: "窗"});
+    stack = mergeUndo(stack, {address: "b", start: 2, before: "门", after: "窗"});
+    stack = mergeUndo(stack, {address: "a", start: 9, before: "雨", after: "雪"});
+    assert.equal(stack.length, 3);
+    const many: UndoEntry[] = [];
+    for (let i = 0; i < MAX_UNDO + 5; i += 1) {
+        many.push({address: "a", start: i * 2, before: "x", after: "y"});
+    }
+    assert.equal(mergeUndo(many, {address: "a", start: 99999, before: "p", after: "q"}).length, MAX_UNDO);
+    pass("mergeUndo：跨章与跨位置不合并，栈长不超过上限");
 }
 
 {
@@ -1142,4 +1180,15 @@ pass("replacementOf：划选后敲的字优先，没敲才退回「替换为」�
     pass("划选替换：写回冲突时报 write-failed");
 }
 
-console.log("通过了 " + checks + " 项检查");
+{
+    // 编辑面写入（0.5.0）：整章是一个文本框，每次输入发一条 edit。这里验后端这条通道。
+    const root = dir("plain", [["正文", dir("plain", [["第1章.md", md("# 一\n\n夜路漫漫。\n")]])]]);
+    const app = await activate(root);
+    const body = "# 一\n\n夜路漫漫。\n";
+    const start = body.indexOf("夜路");
+    // 选中一段再敲字：before 是被换掉的那段。
+    const replaced = unwrap<ReplaceValue>(await app.replace({
+        ...query(""), replacement: "晨光", scope: "edit",
+        address: "project://正文/第1章.md", start, before: "夜路",
+    }));
+    assert.equal(replaced.total, 1);

@@ -226,9 +226,6 @@ export interface Piece {
 
 /**
  * 在已有分段上再叠一层「划选」高亮：把与 [start, end) 相交的段切开。
- *
- * 浏览器原生的选区在焦点移走之后就不显示高亮了，而划完字必须把焦点交给输入框，
- * 所以划中的这一段要自己渲染出来，不能指望原生选区。
  * start/end 不合法（没划选、越界、空段）时原样返回，只是全都不带高亮。
  */
 export function splitBySelection(segments: readonly Segment[], start: number, end: number): Piece[] {
@@ -255,22 +252,13 @@ export function splitBySelection(segments: readonly Segment[], start: number, en
 
 /**
  * 由「各文本节点的长度」算出某个节点内偏移对应的整体字符偏移。
- * 划选时先在 DOM 里数出文本节点，这里把节点内偏移换算成正文里的偏移——
- * 界面把正文原样放进 <pre>，文本节点的长度之和就是正文的字符数，所以两者一一对应。
+ * 界面把正文原样放进 <pre> 时，文本节点的长度之和就是正文的字符数。
  */
 export function offsetInNodes(lengths: readonly number[], nodeIndex: number, nodeOffset: number): number {
     if (nodeIndex < 0 || nodeIndex >= lengths.length) return -1;
     let total = 0;
     for (let i = 0; i < nodeIndex; i++) total += lengths[i];
     return total + Math.max(0, Math.min(nodeOffset, lengths[nodeIndex]));
-}
-
-/**
- * 划选后实际要写进去的字：用户在正文里直接敲的字优先，
- * 没敲过才退回「替换为」输入框里的字。两者都空就是删掉这一段。
- */
-export function replacementOf(typed: string, fallback: string): string {
-    return typed === "" ? fallback : typed;
 }
 
 /** 全部替换：从左到右拼，偏移不会因为前面变长而错位。返回新文本与替换处数。 */
@@ -293,4 +281,219 @@ export function replaceAllIn(
     }
     out += text.slice(cursor);
     return {text: out, count};
+}
+
+// ---------------------------------------------------------------- 编辑面：diff 与撤回
+
+/**
+ * 两份文本之间的一处改动：磁盘上是 before，编辑面里是 after，位置在 start。
+ *
+ * before 与 after 同时为空表示两份文本一样（diffText 会返回 null，不会造出这种条目）。
+ */
+export interface Diff {
+    readonly start: number;
+    readonly before: string;
+    readonly after: string;
+}
+
+/** 撤回栈里的一条：把 [start, start+after.length) 这一段换回 before。 */
+export interface UndoEntry {
+    readonly address: string;
+    readonly start: number;
+    readonly before: string;
+    readonly after: string;
+}
+
+/** 撤回栈最多留多少条：一章里连着改几千次也不该把内存吃满。 */
+export const MAX_UNDO = 200;
+
+/** 高位代理（UTF-16 的前半个码元）：偏移不能落在它后面，否则会把一个字劈成两半。 */
+function isHighSurrogate(code: number): boolean {
+    return code >= 0xd800 && code <= 0xdbff;
+}
+
+/**
+ * 求「磁盘上的文本」与「编辑面里的文本」之间唯一的一处增删。
+ *
+ * 为什么只需要公共前缀 + 公共后缀：编辑面是一次一处的输入（敲字、退格、粘贴、替换选区），
+ * 两份文本之间只会有一处连续的不同；即便用户连着敲了好几个字还没落盘，
+ * 这些字也必然相邻，仍然是一处。
+ *
+ * 偏移不会落在代理对中间：那样写回文件时会把一个 emoji 劈成两半，读回来直接坏掉。
+ * 两份文本完全相同时返回 null。
+ */
+export function diffText(baseline: string, draft: string): Diff | null {
+    if (baseline === draft) return null;
+    const limit = Math.min(baseline.length, draft.length);
+    let head = 0;
+    while (head < limit && baseline.charCodeAt(head) === draft.charCodeAt(head)) head += 1;
+    if (head > 0 && isHighSurrogate(baseline.charCodeAt(head - 1))) head -= 1;
+    let tail = 0;
+    while (tail < limit - head
+        && baseline.charCodeAt(baseline.length - 1 - tail) === draft.charCodeAt(draft.length - 1 - tail)) {
+        tail += 1;
+    }
+    // 后缀同样不能从代理对的后半个码元开始。
+    if (tail > 0 && isHighSurrogate(baseline.charCodeAt(baseline.length - tail))) tail -= 1;
+    return {
+        start: head,
+        before: baseline.slice(head, baseline.length - tail),
+        after: draft.slice(head, draft.length - tail),
+    };
+}
+
+/**
+ * 撤回栈并栈：同一处上连着敲的字并成一条，一次撤回回到敲字之前。
+ *
+ * 四种合并（都要求同一章）：
+ * 1. 在同一处接着改（start 相同、磁盘上那段正是上一条的 after）：合成一条。
+ * 2. 紧接上一条之后插入（before 为空、start 正好接在 after 末尾）：接在上一条后面。
+ * 3. 从上一条末尾退格（after 为空、删掉的正是上一条 after 的结尾）：把那一截切掉。
+ * 4. 合并后 before 与 after 又一样了（敲了又删光）：这一条直接作废。
+ * 其余情况另起一条。
+ */
+export function mergeUndo(stack: readonly UndoEntry[], entry: UndoEntry): UndoEntry[] {
+    const out = [...stack];
+    const last = out[out.length - 1];
+    if (last !== undefined && last.address === entry.address) {
+        const end = last.start + last.after.length;
+        if (entry.start === last.start && entry.before === last.after) {
+            const merged: UndoEntry = {address: last.address, start: last.start, before: last.before, after: entry.after};
+            if (merged.before === merged.after) out.pop();
+            else out[out.length - 1] = merged;
+            return trimUndo(out);
+        }
+        if (entry.before === "" && entry.start === end) {
+            out[out.length - 1] = {address: last.address, start: last.start, before: last.before, after: last.after + entry.after};
+            return trimUndo(out);
+        }
+        if (entry.after === ""
+            && entry.before.length <= last.after.length
+            && entry.start + entry.before.length === end
+            && last.after.endsWith(entry.before)) {
+            const kept = last.after.slice(0, last.after.length - entry.before.length);
+            const merged: UndoEntry = {address: last.address, start: last.start, before: last.before, after: kept};
+            if (merged.before === merged.after) out.pop();
+            else out[out.length - 1] = merged;
+            return trimUndo(out);
+        }
+    }
+    out.push(entry);
+    return trimUndo(out);
+}
+
+/** 栈太长就丢掉最早的那几条：撤回只对最近的改动有意义。 */
+function trimUndo(stack: UndoEntry[]): UndoEntry[] {
+    return stack.length <= MAX_UNDO ? stack : stack.slice(stack.length - MAX_UNDO);
+}
+
+/**
+ * 清单里的偏移可能已经过期（在正文里直接打字之后）：按「那一段字」在眼前正文里就近重新定位。
+ *
+ * 先看原偏移上的字是不是还是那一段；不是就在全文里找同一段字的所有出现，取离原偏移最近的一处。
+ * 一处都找不到就返回 null，由调用方退回原偏移（宁可停在原处，也不跳到毫不相干的地方）。
+ */
+export function relocateSpan(
+    text: string,
+    start: number,
+    end: number,
+    wanted: string,
+): {readonly start: number; readonly end: number} | null {
+    if (wanted === "") return null;
+    const size = text.length;
+    const from = Math.max(0, Math.min(start, size));
+    const to = Math.max(from, Math.min(end, size));
+    if (text.slice(from, to) === wanted) return {start: from, end: to};
+    let best: {start: number; end: number} | null = null;
+    let bestDistance = Number.MAX_SAFE_INTEGER;
+    let at = text.indexOf(wanted);
+    while (at >= 0) {
+        const distance = Math.abs(at - from);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = {start: at, end: at + wanted.length};
+        }
+        at = text.indexOf(wanted, at + 1);
+    }
+    return best;
+}
+
+/**
+ * 把某一处滚到视口正中间该用的 scrollTop。
+ *
+ * 量不到高度（元素还没排版完、或者被藏起来了）时返回 null，让调用方等排版出来再试，
+ * 而不是拿 0 当高度把内容顶到别处去。
+ */
+export function centeredScrollTop(top: number, clientHeight: number, scrollHeight: number): number | null {
+    if (!Number.isFinite(top) || clientHeight <= 0 || scrollHeight <= 0) return null;
+    const most = Math.max(0, scrollHeight - clientHeight);
+    return Math.max(0, Math.min(Math.round(top - clientHeight / 2), most));
+}
+
+/**
+ * 已知「正文前 N 个字排出来多高」，求光标所在那一行的顶边位置。
+ *
+ * 测量层和编辑面一样是 textarea：把前 N 个字塞进去，量它的 scrollHeight，
+ * 减去最后一行的行高和下内边距，就是光标那一行的顶边。
+ * 量不到有效数字（还没排版完、或被藏起来）时返回 null，让调用方等下一帧再量，
+ * 绝不拿 0 当高度把内容顶到别处去。
+ */
+export function lineTopFromHeight(
+    height: number,
+    lineHeight: number,
+    padBottom: number,
+): number | null {
+    if (!Number.isFinite(height) || !Number.isFinite(lineHeight) || lineHeight <= 0) return null;
+    const below = Number.isFinite(padBottom) ? padBottom : 0;
+    return Math.max(0, height - lineHeight - below);
+}
+
+
+
+/**
+ * 自动居中之后，滚动位置有没有被别的东西挪走。
+ *
+ * 浏览器在 setSelectionRange / focus 之后会自己做一次「把光标勉强露出来」的滚动，
+ * 那是它自己的最小滚动，会把我们算好的正中间顶掉（症状：光标落在可见范围的最下方）。
+ * 所以要连续几帧复查，差超过 1 像素就再压回去，直到稳定。
+ */
+export function scrollDrifted(current: number, desired: number): boolean {
+    if (!Number.isFinite(current) || !Number.isFinite(desired)) return false;
+    return Math.abs(current - desired) > 1;
+}
+
+/** 一个可滚动盒子的可见尺寸：编辑面被侧边栏拖宽拖窄时，这两个数会变。 */
+export interface BoxSize {
+    readonly width: number;
+    readonly height: number;
+}
+
+/**
+ * 盒子的可见尺寸有没有变（差 0.5 像素以上才算，浏览器取整不算）。
+ *
+ * 尺寸一变，正文会重新折行，之前算好的滚动位置就不再对得上那一处 —— 侧边栏里最容易踩这个。
+ */
+export function sizeChanged(from: BoxSize, to: BoxSize): boolean {
+    if (!Number.isFinite(from.width) || !Number.isFinite(from.height)) return false;
+    if (!Number.isFinite(to.width) || !Number.isFinite(to.height)) return false;
+    return Math.abs(from.width - to.width) > 0.5 || Math.abs(from.height - to.height) > 0.5;
+}
+
+
+
+
+/**
+ * 一次定位的令牌：每发一次定位令牌加一，旧的那次循环一看到令牌过期就立刻收手。
+ *
+ * 为什么要它：点列表点得快时，上一次定位的「连续几帧把 scrollTop 压回目标」还没跑完，
+ * 新的定位已经开始了。两个循环各自压各自的 scrollTop，旧循环晚到一步就把新算好的位置顶掉，
+ * 表现正是「点得越多越偏下」—— 累积漂移，不是单次算错。
+ */
+export function centeringIsCurrent(token: number, latest: number): boolean {
+    return Number.isFinite(token) && Number.isFinite(latest) && token === latest;
+}
+
+/** 把一处改动应用到一份文本上（撤回时用：把 after 那一段换回 before）。 */
+export function applyDiff(text: string, start: number, before: string, after: string): string {
+    return text.slice(0, start) + after + text.slice(start + before.length);
 }

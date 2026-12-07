@@ -324,21 +324,31 @@ export const projectPlugin = plugin.definition([
              * - one：按 address/start/end 定位，并校验「那一段现在还是查出来的那个词」。
              * - all：每章各扫一遍。
              * - span：替换用户在面板里用鼠标划出的一段，校验「那一段现在还是他划的那段文字」。
+             * - edit：面板整章编辑面写回一处改动，校验「磁盘上那一段还是改动前的那段字」；
+             *   允许纯插入（before 为空）与纯删除（replacement 为空）。
              * 写回用读文件时拿到的 baseline 做条件写：期间文件被别人改过就整章不动，
              * 报 stale-match 让界面重新读一遍，不去覆盖别人的修改。
              */
             async function replace(request: ReplaceRequest): Promise<Replaced> {
                 const loaded = await loadChapters();
                 if (loaded.chapters.length === 0) throw new FinderError("no-chapters", loaded.folder);
-                const single = request.scope === "one" || request.scope === "span";
-                if (single && (request.address === undefined || request.start === undefined || request.end === undefined)) {
+                const single = request.scope === "one" || request.scope === "span" || request.scope === "edit";
+                if (single && (request.address === undefined || request.start === undefined)) {
+                    throw new FinderError("stale-match", "缺少定位信息");
+                }
+                if ((request.scope === "one" || request.scope === "span") && request.end === undefined) {
                     throw new FinderError("stale-match", "缺少定位信息");
                 }
                 if (request.scope === "span" && request.text === undefined) {
                     throw new FinderError("stale-match", "缺少划选的文字");
                 }
-                // 划选替换不需要「查找」：用户没查过词也能改，所以这一支不编译查询。
-                const pattern = request.scope === "span" ? null : compile(request.term, optionsOf(request));
+                if (request.scope === "edit" && request.before === undefined) {
+                    throw new FinderError("stale-match", "缺少改动前的文字");
+                }
+                // 划选与编辑面写回都不需要「查找」：用户没查过词也能改，所以这两支不编译查询。
+                const pattern = request.scope === "span" || request.scope === "edit"
+                    ? null
+                    : compile(request.term, optionsOf(request));
                 const wanted = single ? new Set([request.address]) : null;
                 const done: {address: string; title: string; count: number}[] = [];
                 let total = 0;
@@ -352,7 +362,17 @@ export const projectPlugin = plugin.definition([
                         const markdown = decodeText(result.value.bytes);
                         let next: string;
                         let count: number;
-                        if (request.scope === "span") {
+                        if (request.scope === "edit") {
+                            // 编辑面写回：before 是磁盘上 [start, start+before.length) 那一段，必须逐字相同。
+                            // before 为空是纯插入，replacement 为空是纯删除——span 通道这两种都做不了。
+                            const start = request.start as number;
+                            const before = request.before as string;
+                            const end = start + before.length;
+                            if (start < 0 || end > markdown.length) throw new FinderError("stale-match", chapter.address);
+                            if (markdown.slice(start, end) !== before) throw new FinderError("stale-match", chapter.address);
+                            next = replaceAt(markdown, start, end, request.replacement);
+                            count = 1;
+                        } else if (request.scope === "span") {
                             // 划选替换：偏移必须落在本章之内，且那一段必须与用户划出来的文字逐字相同。
                             const start = request.start as number;
                             const end = request.end as number;

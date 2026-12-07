@@ -247,20 +247,37 @@ export function verifyFolder(folder) {
       "data-find-search",
       "data-find-replace-one",
       "data-find-replace-all",
-      // 0.2.0：面板内正文、鼠标划选替换的三个挂点。
-      "data-find-body",
-      "data-find-replace-selection",
+      // 0.2.0：面板内正文与章节打开。
       "data-find-open-chapter",
-      // 0.2.1：划完直接打字的输入区。
-      "data-find-typing",
+      "data-find-undo",
       // 0.2.3：命中列表的回顶箭头。
       "data-find-scroll-top",
-      // 0.2.4：改完后正文里标出改后那一段。
-      "data-find-changed",
+      // 0.5.0：整章正文是一个完整的纯文本编辑面（textarea），不是只读视图里挖的可编辑小坑。
+      "data-find-editor",
+      "data-find-selection",
+      // 0.5.6：面板尺寸变化时重新居中（侧边栏被拖宽拖窄、最大化/还原）。
+      "ResizeObserver",
     ]) {
       if (!browserCode.includes(hook)) {
         bad("browser.js", "查找替换界面的挂点 " + hook + " 不在交付包里，视图没构建进去");
       }
+    }
+    // 0.5.0 起这些旧架构的挂点一个都不该留：留了就是「只读分段 + 可编辑小片段」没拆干净。
+    // 注意 data-find-edit 是 data-find-editor 的前缀，所以按完整属性名匹配。
+    for (const gone of [
+      "data-find-typing",
+      "data-find-body",
+      "data-find-changed",
+      "data-find-finish",
+      "data-find-mark",
+      "data-find-replace-selection",
+    ]) {
+      if (browserCode.includes(gone)) {
+        bad("browser.js", "还留着旧架构的挂点 " + gone + "，0.5.0 应该换成整章编辑面");
+      }
+    }
+    if (/data-find-edit(?![a-z-])/.test(browserCode)) {
+      bad("browser.js", "还留着 0.4.x 的可编辑片段挂点 data-find-edit，0.5.0 应该换成整章编辑面");
     }
   }
 
