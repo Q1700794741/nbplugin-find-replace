@@ -1,0 +1,94 @@
+{
+  "manifest": {
+    "displayName": "查找替换"
+  },
+  "settingsSections": {
+    "main": {
+      "title": "查找替换",
+      "groups": {
+        "source": {
+          "title": "正文来源"
+        }
+      }
+    }
+  },
+  "settings": {
+    "sourceFolder": {
+      "title": "正文文件夹",
+      "description": "在项目根目录下找这个文件夹；也认「名称.content」与「名称.binder」两种活页夹形态。"
+    },
+    "contextRadius": {
+      "title": "上下文长度",
+      "description": "命中列表里每条显示多少个前后文字符（5–200）。只影响显示，不影响查找与替换。"
+    }
+  },
+  "views": {
+    "find": {
+      "title": "查找替换"
+    }
+  },
+  "find": {
+    "termLabel": "查找内容",
+    "termPlaceholder": "要查找的词语",
+    "replacementLabel": "替换为",
+    "replacementPlaceholder": "留空就是删掉这段",
+    "search": "查找",
+    "searching": "查找中…",
+    "replaceOne": "替换这一处",
+    "replaceAll": "全部替换",
+    "replaceAllConfirm": "确认全部替换",
+    "replaceAllCancel": "取消",
+    "caseSensitive": "区分大小写",
+    "wholeWord": "全词匹配",
+    "regex": "正则表达式",
+    "regexHint": "正则模式下，替换内容里的 $1…$9 指捕获组，$& 指整段命中，$$ 是一个美元符。",
+    "prev": "上一处",
+    "next": "下一处",
+    "openEditor": "在编辑器中打开",
+    "openEditorHint": "编辑器跳转是尽力而为：官方只保证打开视图的那条命令，这条打不开时请按上面的行号在正文里找。",
+    "summaryNone": "没有找到「{{term}}」。",
+    "summaryFound": "共 {{total}} 处，分布在 {{chapters}} 章。",
+    "summaryTruncated": "共 {{total}} 处，只列出前 {{shown}} 处；批量替换不受这个上限影响。",
+    "summaryReplaced": "已替换 {{total}} 处，涉及 {{files}} 章。",
+    "summaryReplacedNone": "没有可替换的内容。",
+    "currentPosition": "第 {{line}} 行第 {{column}} 列 · {{chapter}}",
+    "matchPosition": "{{chapter}} · 第 {{line}} 行第 {{column}} 列",
+    "chaptersTitle": "各章命中",
+    "chapterCount": "{{count}} 处",
+    "matchesTitle": "命中列表",
+    "backToTop": "回到列表顶部",
+    "emptyTitle": "还没有查找结果",
+    "emptyDescription": "输入词语后点「查找」，命中的章节、行号与上下文会列在这里。",
+    "warnings": "有 {{count}} 个文件读不了，已跳过。",
+    "errorBadRegex": "正则表达式不合法：{{reason}}",
+    "errorEmptyQuery": "先输入要查找的词语。",
+    "errorQueryTooLong": "查找内容太长了（最多 200 个字符）。",
+    "errorFolderMissing": "项目里找不到正文文件夹「{{name}}」。",
+    "errorListFailed": "读不了正文目录：{{name}}",
+    "errorNoChapters": "正文文件夹里没有章节。",
+    "errorStale": "正文在这期间被改过了，这一处已经不是原来那段。请重新查找后再替换。",
+    "errorSearchFailed": "查找失败：{{reason}}",
+    "errorWriteFailed": "写入失败：{{reason}}",
+    "errorEditorUnavailable": "这个窗口里拿不到命令服务，打不开编辑器；请按行号在正文里找。",
+    "errorEditorOpenFailed": "编辑器没能打开（{{reason}}）；请按行号在正文里找。",
+    "positionBadge": "当前位置",
+    "openChapter": "打开正文",
+    "chapterTextTitle": "{{chapter}} · 正文",
+    "chapterTextHint": "带底色的是查到的词：点一下就跳到那一处，并且可以直接敲字把它换掉。也可以用鼠标拖出任意一段文字来改。",
+    "chapterTruncated": "这一章太长，只显示了前 {{limit}} 个字符；后面部分不能划选替换。",
+    "chapterLoading": "正在读取正文…",
+    "closeChapter": "收起",
+    "selectionInfo": "已选中第 {{line}} 行第 {{column}} 列起的 {{count}} 个字符",
+    "selectionNone": "还没有选中要改的字。点一下正文里带底色的词，或者用鼠标拖出一段文字。",
+    "replaceSelection": "替换选中的这段",
+    "clearSelection": "取消选中",
+    "selectionHint": "选中替换不看「查找内容」，也不做正则：替换串按字面量写进去。",
+    "typingLabel": "点中或划选后，直接输入要换成的字",
+    "typingPlaceholder": "直接在这里打字；回车提交，Esc 取消",
+    "pendingText": "将写入：{{text}}",
+    "pendingEmpty": "（空——划选的这段会被删掉）",
+    "errorNotAChapter": "这个地址已经不在正文里了：{{name}}",
+    "errorReadFailed": "读不出这一章的正文：{{reason}}",
+    "errorSelectionMismatch": "正文显示的内容与文件对不上，为免改错位置，这次划选已取消。请重新打开这一章。"
+  }
+}

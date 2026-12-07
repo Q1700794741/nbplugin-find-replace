@@ -1,0 +1,94 @@
+{
+  "manifest": {
+    "displayName": "Find & Replace"
+  },
+  "settingsSections": {
+    "main": {
+      "title": "Find & Replace",
+      "groups": {
+        "source": {
+          "title": "Manuscript source"
+        }
+      }
+    }
+  },
+  "settings": {
+    "sourceFolder": {
+      "title": "Manuscript folder",
+      "description": "Look for this folder in the project root; the \"name.content\" and \"name.binder\" binder forms are recognised too."
+    },
+    "contextRadius": {
+      "title": "Context length",
+      "description": "How many characters of context each hit shows (5-200). Display only; searching and replacing are unaffected."
+    }
+  },
+  "views": {
+    "find": {
+      "title": "Find & Replace"
+    }
+  },
+  "find": {
+    "termLabel": "Find what",
+    "termPlaceholder": "Word or phrase to find",
+    "replacementLabel": "Replace with",
+    "replacementPlaceholder": "Leave empty to delete the match",
+    "search": "Find",
+    "searching": "Searching...",
+    "replaceOne": "Replace this one",
+    "replaceAll": "Replace all",
+    "replaceAllConfirm": "Confirm replace all",
+    "replaceAllCancel": "Cancel",
+    "caseSensitive": "Match case",
+    "wholeWord": "Whole word",
+    "regex": "Regular expression",
+    "regexHint": "With regex on, $1...$9 in the replacement are capture groups, $& is the whole match, $$ is a literal dollar.",
+    "prev": "Previous",
+    "next": "Next",
+    "openEditor": "Open in editor",
+    "openEditorHint": "Editor jump is best effort: only the view-opening command is guaranteed by the SDK. If it fails, use the line number shown above.",
+    "summaryNone": "No match for \"{{term}}\".",
+    "summaryFound": "{{total}} matches in {{chapters}} chapters.",
+    "summaryTruncated": "{{total}} matches; only the first {{shown}} are listed. Replace all is not capped.",
+    "summaryReplaced": "Replaced {{total}} occurrences in {{files}} chapters.",
+    "summaryReplacedNone": "Nothing to replace.",
+    "currentPosition": "Line {{line}}, column {{column}} · {{chapter}}",
+    "matchPosition": "{{chapter}} · line {{line}}, column {{column}}",
+    "chaptersTitle": "Hits per chapter",
+    "chapterCount": "{{count}}",
+    "matchesTitle": "Matches",
+    "backToTop": "Back to top of the list",
+    "emptyTitle": "No search yet",
+    "emptyDescription": "Type a word and press Find; matching chapters, line numbers and context are listed here.",
+    "warnings": "{{count}} files could not be read and were skipped.",
+    "errorBadRegex": "Invalid regular expression: {{reason}}",
+    "errorEmptyQuery": "Type something to find first.",
+    "errorQueryTooLong": "The search term is too long (200 characters max).",
+    "errorFolderMissing": "Manuscript folder \"{{name}}\" was not found in the project.",
+    "errorListFailed": "Could not read the manuscript folder: {{name}}",
+    "errorNoChapters": "The manuscript folder has no chapters.",
+    "errorStale": "The manuscript changed in the meantime and this match is no longer there. Search again before replacing.",
+    "errorSearchFailed": "Search failed: {{reason}}",
+    "errorWriteFailed": "Write failed: {{reason}}",
+    "errorEditorUnavailable": "The command service is unavailable in this window; use the line number instead.",
+    "errorEditorOpenFailed": "The editor could not be opened ({{reason}}); use the line number instead.",
+    "positionBadge": "Here",
+    "openChapter": "Show text",
+    "chapterTextTitle": "{{chapter}} · text",
+    "chapterTextHint": "Highlighted words are the matches: click one to jump to it and type straight away to replace it. You can also drag the mouse over any passage to change it.",
+    "chapterTruncated": "This chapter is long; only the first {{limit}} characters are shown. The rest cannot be selected for replacing.",
+    "chapterLoading": "Reading the chapter...",
+    "closeChapter": "Hide",
+    "selectionInfo": "Selected {{count}} characters from line {{line}}, column {{column}}",
+    "selectionNone": "Nothing picked yet. Click a highlighted word above, or drag the mouse over any passage.",
+    "replaceSelection": "Replace selection",
+    "clearSelection": "Clear selection",
+    "selectionHint": "Selection replacing ignores \"Find what\" and regex: the replacement is written literally.",
+    "typingLabel": "Type the replacement right after picking a passage",
+    "typingPlaceholder": "Just type here; Enter to apply, Esc to cancel",
+    "pendingText": "Will write: {{text}}",
+    "pendingEmpty": "(empty - the selection will be deleted)",
+    "errorNotAChapter": "This address is no longer part of the manuscript: {{name}}",
+    "errorReadFailed": "The chapter text could not be read: {{reason}}",
+    "errorSelectionMismatch": "The shown text does not match the file, so this selection was discarded to avoid changing the wrong place. Reopen the chapter."
+  }
+}
